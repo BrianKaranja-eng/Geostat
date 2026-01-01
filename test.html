@@ -1,0 +1,205 @@
+<!doctype html>
+<!--
+Geometric Resonance Ultra+ MP3 Edition
+Original Visualizer by Kyler Simzer
+MP3 Player Integration & Enhancements
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Geometric Resonance - MP3 Player</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@300;400&family=Space+Mono:wght@400&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; background: #020204; font-family: 'Playfair Display', serif; }
+    #canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+
+    #ui {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 10;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 20px; gap: 16px;
+      opacity: 1; transition: opacity 0.6s, transform 0.6s;
+    }
+    #ui.hidden { opacity: 0; pointer-events: none; transform: translateY(20px); }
+
+    .tabs {
+      display: flex; gap: 4px; background: rgba(0,0,0,0.85);
+      padding: 4px; border-radius: 28px; backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.05);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    .tab {
+      padding: 10px 18px; border: none; background: transparent;
+      color: rgba(255,255,255,0.35); font-family: 'Space Mono', monospace;
+      font-size: 9px; font-weight: 400; letter-spacing: 0.18em;
+      text-transform: uppercase; cursor: pointer; border-radius: 24px; transition: all 0.3s;
+    }
+    .tab:hover { color: rgba(255,255,255,0.7); }
+    .tab.active { background: linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.06)); color: rgba(255,255,255,0.95); }
+
+    .settings-container { position: relative; width: 100%; max-width: 1100px; }
+    .settings-panel {
+      display: none; gap: 20px; padding: 24px 28px;
+      background: rgba(0,0,0,0.88); border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 20px; backdrop-filter: blur(40px);
+      justify-content: center; flex-wrap: wrap;
+      box-shadow: 0 12px 48px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .settings-panel.active { display: flex; }
+
+    .setting { display: flex; flex-direction: column; gap: 10px; align-items: center; min-width: 100px; }
+    .setting-label {
+      font-family: 'Space Mono', monospace; font-size: 8px; font-weight: 400;
+      letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255,255,255,0.30);
+      text-align: center;
+    }
+
+    /* Playlist Specific */
+    .playlist-container {
+        width: 100%; max-width: 500px; max-height: 250px; overflow-y: auto;
+        display: flex; flex-direction: column; gap: 5px;
+    }
+    .playlist-item {
+        padding: 10px 15px; background: rgba(255,255,255,0.03); border-radius: 8px;
+        font-family: 'Space Mono', monospace; font-size: 11px; color: rgba(255,255,255,0.6);
+        cursor: pointer; transition: 0.2s; border: 1px solid transparent;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .playlist-item:hover { background: rgba(255,255,255,0.1); }
+    .playlist-item.active { border-color: rgba(255,255,255,0.3); color: #fff; background: rgba(255,255,255,0.08); }
+
+    .controls { display: flex; gap: 12px; align-items: center; }
+    .btn {
+      width: 52px; height: 52px; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.10); background: rgba(255,255,255,0.02);
+      color: rgba(255,255,255,0.55); cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.3s; backdrop-filter: blur(20px);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+    .btn:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.25); transform: scale(1.08); }
+    .btn:active { transform: scale(0.95); }
+    .btn svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.5; fill: none; }
+    .btn.primary { width: 68px; height: 68px; border-color: rgba(255,255,255,0.15); background: linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); }
+    .btn.primary svg { width: 24px; height: 24px; }
+    .file-input { position: absolute; opacity: 0; width: 52px; height: 52px; cursor: pointer; }
+
+    input[type="range"] {
+      -webkit-appearance: none; width: 100px; height: 2px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.08), rgba(255,255,255,0.15));
+      border-radius: 2px; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.75));
+      border: none; transition: transform 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    select {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px; padding: 8px 12px; color: rgba(255,255,255,0.75);
+      font-family: 'Playfair Display', serif; font-size: 13px; cursor: pointer; outline: none;
+    }
+
+    .toggle {
+      width: 44px; height: 24px; background: rgba(255,255,255,0.08);
+      border-radius: 12px; cursor: pointer; position: relative; transition: background 0.3s;
+    }
+    .toggle.active { background: linear-gradient(135deg, rgba(255,255,255,0.35), rgba(255,255,255,0.20)); }
+    .toggle::after {
+      content: ''; position: absolute; width: 18px; height: 18px;
+      background: linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.80));
+      border-radius: 50%; top: 3px; left: 3px; transition: transform 0.3s;
+    }
+    .toggle.active::after { transform: translateX(20px); }
+
+    #status {
+      position: fixed; top: 28px; right: 28px;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+      font-family: 'Space Mono', monospace; font-size: 9px;
+      font-weight: 400; color: rgba(255,255,255,0.25); z-index: 11;
+    }
+    #song-info {
+        position: fixed; top: 28px; left: 28px;
+        font-family: 'Playfair Display', serif; font-size: 16px; color: rgba(255,255,255,0.5);
+        z-index: 11; letter-spacing: 0.05em;
+    }
+    #bpm-display { font-size: 22px; font-family: 'Playfair Display', serif; font-weight: 300; color: rgba(255,255,255,0.12); letter-spacing: 0.12em; }
+    #rec-indicator { display: flex; align-items: center; gap: 8px; color: rgba(255,100,100,0.85); opacity: 0; transition: opacity 0.3s; }
+    #rec-indicator.active { opacity: 1; }
+    #rec-indicator::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1s ease-in-out infinite; }
+
+    .hint { font-family: 'Space Mono', monospace; font-size: 8px; font-weight: 400; letter-spacing: 0.14em; color: rgba(255,255,255,0.12); }
+
+    #preset-modal {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.96); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 18px; padding: 28px; z-index: 200; display: none;
+      backdrop-filter: blur(40px); min-width: 320px;
+    }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  </style>
+
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+    } }
+  </script>
+</head>
+
+<body>
+  <canvas id="spectrum-overlay" style="position:fixed;bottom:0;left:0;right:0;height:50px;pointer-events:none;opacity:0.5;z-index:9;"></canvas>
+
+  <div id="song-info">No track loaded</div>
+
+  <div id="preset-modal">
+    <h3 style="color:rgba(255,255,255,0.85);font-weight:300;margin-bottom:18px;letter-spacing:0.15em;font-size:14px;">PRESETS</h3>
+    <input type="text" id="preset-name" placeholder="Preset name..." style="width:100%;padding:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;color:#fff;margin-bottom:14px;" />
+    <div id="preset-list" style="max-height:220px;overflow-y:auto;margin-bottom:14px;"></div>
+    <div style="display:flex;gap:10px;">
+      <button class="btn" style="width:auto;padding:10px 20px;border-radius:10px;" onclick="savePreset()">Save</button>
+      <button class="btn" style="width:auto;padding:10px 20px;border-radius:10px;" onclick="closePresetModal()">Close</button>
+    </div>
+  </div>
+
+  <div id="status">
+    <div id="bpm-display">-- BPM</div>
+    <div id="energy-display" style="font-size:9px;">Energy: --</div>
+    <div id="note-display" style="font-size:9px;opacity:0.65;">Note: --</div>
+    <div id="bar-display" style="font-size:9px;opacity:0.65;">Bar: --</div>
+    <div id="rec-indicator">REC</div>
+  </div>
+
+  <div id="ui">
+    <div class="tabs">
+      <button class="tab active" data-tab="main">Main</button>
+      <button class="tab" data-tab="color">Color</button>
+      <button class="tab" data-tab="camera">Camera</button>
+      <button class="tab" data-tab="physics">Physics</button>
+      <button class="tab" data-tab="layers">Layers</button>
+      <button class="tab" data-tab="fx">FX</button>
+      <button class="tab" data-tab="env">Env</button>
+      <button class="tab" data-tab="extra">Extra</button>
+      <button class="tab" data-tab="playlist" style="color: #1db954;">Playlist</button>
+    </div>
+
+    <div class="settings-container">
+      <!-- MAIN -->
+      <div class="settings-panel active" data-panel="main">
+        <div class="setting">
+          <span class="setting-label">Form</span>
+          <select id="form">
+            <option value="icosahedron">Icosahedron</option>
+            <option value="octahedron">Octahedron</option>
+            <option value="tetrahedron">Tetrahedron</option>
+            <option value="dodecahedron">Dodecahedron</option>
+            <option value="torus">Torus</option>
+            <option value="torusKnot">Torus Knot</option>
+            <option value="sphere">Sphere</option>
+          </select>
+        </div>
+        <div class="setting"><span class="setting-label">Sensitivity</span><input type="range" id="sensitivity" min="0.2" max="3" step="0.1" value="1.2" /></div>
+        <div class="setting"><span class="setting-label">Smoothness</span><input type="range" id="smoothness" min="0" max="1" step="0.05" value="0.7" /></div><div class="setting"><span class="setting-label">Volume</span><input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" /></div><div class="setting"><span class="setting-label">Model Spin</span><div class="toggle active" id="toggleModelSpin"></div></div></div><!-- COLOR --><div
